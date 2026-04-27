@@ -16,7 +16,7 @@
   
   align(center)[
     #v(2cm)
-    #image(logo-path, height: 8cm)
+    #image(logo-path, height: 12cm)
     #v(1cm)
     #text(size: 24pt, weight: "bold")[#subject]
     #v(0.5cm)
