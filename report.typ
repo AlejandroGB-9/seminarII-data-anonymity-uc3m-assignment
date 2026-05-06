@@ -1,7 +1,7 @@
 #import "report-template.typ": report
 
 #show: report.with(
-  title: "Pending",
+  title: "Privacy Course Completion",
   subject: "Seminar II",
   authors: (
     "Alejandro García - 100451059",
@@ -23,8 +23,8 @@
 #outline(title: [ÍNDICE DE FIGURAS], target: figure.where(kind: image)) 
 #pagebreak()
 
-#outline(title: [ÍNDICE DE TABLAS], target: figure.where(kind: table)) 
-#pagebreak()
+//#outline(title: [ÍNDICE DE TABLAS], target: figure.where(kind: table)) 
+//#pagebreak()
 
 // Body: Starts with Arabic 1
 #set page(numbering: "1") 
@@ -161,3 +161,166 @@ By filetring the hospital data by QIDs and analyze the variety of the `Diagnosti
 	caption: "Inference Results",
 )<block1-inference-results>
 
+= Block 2: Protection Techniques
+
+== Generalization & Suppression ($k$-Anonymity)
+
+To achieve $k$-anonymity, we must reduce the "granularity" of Quasi-Identifiers so that each individual "hides" within a crowd of at least $k$ people. For that the generalization intents to replace specific values with broader ranges (e.g., age 37 becomes "30-40"), and the suppression requires to delete records that remain unique after generalization to ensure the $k$ threshold is met.
+
+In this case, with the transformation of the `edad` and `codigo_postal` columns in `02_dataset_hospital.csv` and measure how many records we lose (suppression) to reach various $k$ levels. To measure the cost of $k$-anonymity, we calculate the percentage of records that must be suppressed (deleted) to satisfy the $k$ requirement. As $k$ increases, more records usually fail to meet the group size, leading to higher utility loss. 
+
+```python
+	import pandas as pd
+	import matplotlib.pyplot as plt
+
+	df_hosp = pd.read_csv('02_dataset_hospital.csv')
+
+	def evaluate_k_anonymity(df, k_target):
+	    df_temp = df.copy()
+	    
+	    # Generalization
+	    df_temp['edad'] = (df_temp['edad'] // 10 * 10).astype(str) + "-" + (df_temp['edad'] // 10 * 10 + 9).astype(str)
+	    df_temp['codigo_postal'] = df_temp['codigo_postal'].astype(str).str[:3]
+	    
+	    qids = ['edad', 'codigo_postal', 'sexo']
+	    
+	    # Group sizes
+	    counts = df_temp.groupby(qids).size().reset_index(name='group_size')
+	    
+	    # Suppression - only keep groups >= k_target
+	    valid_groups = counts[counts['group_size'] >= k_target]
+	    df_anon = pd.merge(df_temp, valid_groups[qids], on=qids)
+	    
+	    # Metrics
+	    k_min = valid_groups['group_size'].min() if not valid_groups.empty else 0
+	    k_mean = valid_groups['group_size'].mean() if not valid_groups.empty else 0
+	    suppression_pct = ((len(df_temp) - len(df_anon)) / len(df_temp)) * 100
+	    
+	    return k_min, k_mean, suppression_pct, df_anon
+
+	# K range analysis
+	k_values = [1, 2, 5, 10, 20]
+	results = [evaluate_k_anonymity(df_hosp, k) for k in k_values]
+
+	k_mins, k_means, losses, _ = zip(*results)
+
+	# Results table
+	print(f"{'Target k':<10} | {'Min k':<8} | {'Mean k':<8} | {'Utility Loss (%)':<15}")
+	for i, k in enumerate(k_values):
+	    print(f"{k:<10} | {k_mins[i]:<8} | {k_means[i]:<8.2f} | {losses[i]:<15.2f}")
+
+	# Figure visualization - k vs. Utility Loss
+	plt.figure(figsize=(8, 5))
+	plt.plot(k_values, losses, marker='o', linestyle='-', color='crimson')
+	plt.title('k-Anonymity: Privacy vs. Utility Loss')
+	plt.xlabel('Target k Value')
+	plt.ylabel('% Records Suppressed (Utility Loss)')
+	plt.grid(True)
+	plt.savefig('k_utility_plot.png')
+	plt.close()
+```
+
+#figure(
+	image("images/block2-gen-supress-k-anonimity-results.png", width:50%),
+	caption: "Generalization & Suppression - k-Anonymity Results",
+)<block2-gen-supress-k-anonimity-results>
+
+#figure(
+	image("images/block2-gen-supress-k-anonimity-visual.png", width:60%),
+	caption: "Generalization & Suppression - k-Anonymity Visualization",
+)<block2-gen-supress-k-anonimity-visual>
+
+== $l$-Diversity Analysis
+
+In theory $k$-anonymity prevents identification but not inference. If a $k$-anonymous group ($k=10$) all have the same diagnosis, their privacy is still compromised. $l$-diversity ensures that each group contains at least $l$ "well-represented" sensitive values. For that it is analyzed the groups formed previously to see how many unique diagnoses they contain.
+
+It is used $k=5$ as it is the standard threshold where $k$-anonymity is often considered "sufficiently protected" against identification, making it the perfect point to prove that inference is still possible even when identification is prevented. If a group of 5 people all have the same diagnosis, an attacker knows their status with 100% certainty, even if they don't know which specific person in that group is which.
+
+```python 
+	# Use k=5 anonymized dataframe
+	_, _, _, df_k5 = evaluate_k_anonymity(df_hosp, 5)
+
+	# l-diversity for each group
+	l_diversity = df_k5.groupby(['edad', 'codigo_postal', 'sexo'])['diagnostico'].nunique()
+
+	# Identify groups where l < 2 - Homogeneous groups
+	vulnerable_groups = l_diversity[l_diversity < 2]
+
+	print()
+	print("#"*60)
+	print("Block 2: l-Diversity Analysis")
+	print("#"*60)
+	print(f"Total groups with k>=5: {len(l_diversity)}")
+	print(f"Groups failing l-diversity (l < 2): {len(vulnerable_groups)}")
+	print()
+```
+
+#figure(
+	image("images/block2-l-diversity-analysis-results.png", width:50%),
+	caption: "l-diversity Analysis Results",
+)<block2-l-diversity-analysis-results>
+
+== Basic Differential Privacy
+
+Unlike $k$-anonymity, Differential Privacy (DP) provides a mathematical guarantee that the presence or absence of a single individual in the dataset does not significantly change the outcome of a query. This is achieved by adding controlled statistical noise, also known as Laplace noise. Here $ε$ (Epsilon) is known as the privacy budget. The smaller $ε$ the more noise, more privacy, but less accuracy and less utility.
+
+By calculating the average salary by province from the dataset and then injecting (Laplace) noise it is achieved. Know that in this scenario, RMSE changes everytime the code is executed as it adds stochastic noise with a different set of random numbers, which delivers randomness to prevent an attacker from averaging out multiple queries to find the real value.
+
+```python
+	import numpy as np
+
+	df_main = pd.read_csv('01_dataset_principal.csv')
+
+	print()
+	print("#"*60)
+	print("Block 2: Basic Differential Privacy")
+	print("#"*60)
+
+	def run_dp_simulation(epsilons):
+	    real_avg = df_main.groupby('provincia')['salario_anual_euros'].mean()
+	    
+	    # Sensitivity - the max change one record can cause to the mean
+	    sensitivity = (df_main['salario_anual_euros'].max() - df_main['salario_anual_euros'].min()) / len(df_main)
+	    
+	    rmse_results = []
+	    
+	    for eps in epsilons:
+		scale = sensitivity / eps
+		# Laplace - add noise to the real values
+		noise = np.random.laplace(0, scale, size=len(real_avg))
+		dp_avg = real_avg + noise
+		
+		rmse = np.sqrt(((real_avg - dp_avg) ** 2).mean())
+		rmse_results.append(rmse)
+		print(f"Epsilon: {eps:<5} | RMSE: {rmse:<10.2f} Euros")
+	    
+	    print()
+	    
+	    return rmse_results
+
+	eps_list = [0.1, 1, 10]
+	errors = run_dp_simulation(eps_list)
+
+	# Visualization
+	plt.figure(figsize=(8, 5))
+	plt.bar([str(e) for e in eps_list], errors, color='skyblue')
+	plt.title('Differential Privacy: Error (RMSE) vs. Epsilon')
+	plt.xlabel('Privacy Budget (Epsilon - Higher is less private)')
+	plt.ylabel('RMSE (Utility Cost in Euros)')
+	plt.savefig('dp-epsilon-vs-rmse.png')
+	plt.close()
+```
+
+#figure(
+	image("images/block2-dp-epsilon-real-vs-rmse-results.png", width:50%),
+	caption: "Basic Differential Privacy Results",
+)<block2-dp-epsilon-real-vs-rmse-results>
+
+#figure(
+	image("images/block2-dp-epsilon-real-vs-rmse-visual.png", width:60%),
+	caption: "Basic Differential Privacy Visualization",
+)<block2-dp-epsilon-real-vs-rmse-visual>
+
+It is asked what the total $ε$ is if 100 queries are done with $ε = 0.1$ each. It is to know that as $k$ increases, the number of records we must delete (suppress) increases, directly reducing the statistical representative power of the data, while DP costs precision (noise). Even with high $k$, if the data isn't $l$-diverse, sensitive information can still be leaked through group homogeneity. 
+
+If run 100 queries on the same dataset with $ε= 0.1$, the total leakage is $ε= 10$ and results in low privacy, minimal noise, accurate results with more individual contribution exposure. The number of queries have to be tracked overtime to prevent this issue.
