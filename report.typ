@@ -324,3 +324,156 @@ By calculating the average salary by province from the dataset and then injectin
 It is asked what the total $ε$ is if 100 queries are done with $ε = 0.1$ each. It is to know that as $k$ increases, the number of records we must delete (suppress) increases, directly reducing the statistical representative power of the data, while DP costs precision (noise). Even with high $k$, if the data isn't $l$-diverse, sensitive information can still be leaked through group homogeneity. 
 
 If run 100 queries on the same dataset with $ε= 0.1$, the total leakage is $ε= 10$ and results in low privacy, minimal noise, accurate results with more individual contribution exposure. The number of queries have to be tracked overtime to prevent this issue.
+
+= Block 3: Risk, Utility and Mobility
+
+== Uniqueness in Mobility Patterns
+
+Based on the research by de Montjoye et al. (2013), human mobility is highly trace-unique. Even with low-resolution data, location of the cell tower and date, only a few spatio-temporal points are needed to uniquely identify an individual within a massive dataset. This proves that `anonymized` location traces are often just `pseudonymized` and easily reversible.
+
+For each user, we extract the first $N$ movement events. Then define a point as a combination of `antena_id` (spatial) and `fecha` (temporal). And finally count how many users have a unique sequence of $N$ points. Human behavior is not random, most people have highly specific routines. The combination of even a few low-resolution data points creates a digital fingerprint.
+
+```python
+	import pandas as pd
+	import numpy as np
+	import matplotlib.pyplot as plt
+
+	df_mov = pd.read_csv('04_dataset_movilidad.csv')
+
+	def get_uniqueness_metric(df, n_points, spatial_mode='high', temporal_mode='high'):
+	    df_temp = df.sort_values(['id_anonimo', 'timestamp']).groupby('id_anonimo').head(n_points).copy()
+	    
+	    # Spatial Resolution
+	    if spatial_mode == 'high':
+		loc = df_temp['antena_id']
+	    else: # Degraded: lat/long rounded to 1 decimal
+		loc = df_temp['latitud'].round(1).astype(str) + df_temp['longitud'].round(1).astype(str)
+		
+	    # Temporal Resolution
+	    if temporal_mode == 'high':
+		time = df_temp['fecha']
+	    else: # Degraded: 12 hour buckets
+		time = df_temp['fecha'] + "_" + np.where(df_temp['hora'] < 12, 'AM', 'PM')
+	    
+	    df_temp['point'] = loc + "|" + time
+	    traces = df_temp.groupby('id_anonimo')['point'].apply(tuple)
+	    counts = traces.value_counts()
+	    unique_ids = counts[counts == 1].index
+	    
+	    return (traces[traces.isin(unique_ids)].count() / df['id_anonimo'].nunique()) * 100
+
+	# High vs Degraded Resolution
+	n_range = [1, 2, 3, 4, 5]
+	high_res = [get_uniqueness_metric(df_mov, n) for n in n_range]
+	degraded_res = [get_uniqueness_metric(df_mov, n, 'low', 'low') for n in n_range]
+
+	# Find 95% intersection
+	n_95 = next(n for n, val in zip(n_range, high_res) if val >= 95)
+
+	plt.figure(figsize=(10, 6))
+	plt.plot(n_range, high_res, 'o-', label='High Resolution', color='red')
+	plt.plot(n_range, degraded_res, 's--', label='Degraded Resolution', color='blue')
+	plt.axhline(y=95, color='gray', linestyle=':', label='95% Identification Threshold')
+	plt.title(f'Mobility Uniqueness: High vs Degraded Resolution\n95% Threshold reached at N={n_95}')
+	plt.xlabel('Number of Spatio-Temporal Points (N)')
+	plt.ylabel('% Unique Users')
+	plt.legend()
+	plt.grid(True, alpha=0.3)
+	plt.savefig('uniquiness-mobility-montjoye.png')
+	plt.close()
+
+	print()
+	print("#"*60)
+	print("Block 3: Uniqueness in Mobility Patterns")
+	print("#"*60)
+	print("High Resolution")
+	print("-"*60)
+	for n, res in zip(n_range, high_res):
+	    print(f"With {n} points, {res:.2f}% of users are unique.")
+
+	print("-"*60)
+	print("Degraded Resolution")
+	print("-"*60)
+	for n, res in zip(n_range, degraded_res):
+	    print(f"With {n} points, {res:.2f}% of users are unique.")
+```
+
+#figure(
+	image("images/block3-resolution-user-uniqueness.png", width:50%),
+	caption: "Uniqueness in Mobility Patterns Results",
+)<block3-resolution-user-uniqueness>
+
+#figure(
+	image("images/block3-uniquiness-mobility-montjoye-resolutions.png", width:70%),
+	caption: "Basic Differential Privacy Visualization",
+)<block3-uniquiness-mobility-montjoye-resolutions>
+
+The `95% conclusion` is reached by observing the intersection of the uniqueness curve and the 95% horizontal line. If $N=3$ yields $>95\%$ uniqueness, we conclude that knowing just three locations of a user at specific times is sufficient to identify them. If for mitigation, by degrading resolution, instead of using the exact antena_id, we use rounded GPS coordinates, which groups users into larger geographic cells, and use larger buckets like "AM" and "PM" instead of exact dates or times. And even though degrading the resolution lowers the identification rate for $N=1$ or $2$, the uniqueness still climbs rapidly as $N$ increases proving that *generalization* is often an insufficient defense for high-frequency location data.
+
+== Hashing and Pseudonymization Risks
+
+A common mistake is assuming that hashing an identifier, such as the DNI, anonymizes it. Because the input space of IDs is small and predictable, an attacker can pre-compute all possible hashes, a rainbow table, and reverse the process immediately.
+
+```python
+	import hashlib
+	import hmac
+	import time
+
+	df_main = pd.read_csv('01_dataset_principal.csv')
+
+	def simple_sha256(text):
+	    return hashlib.sha256(str(text).encode()).hexdigest()
+
+	def hmac_sha256(text, key):
+	    return hmac.new(key.encode(), str(text).encode(), hashlib.sha256).hexdigest()
+
+	# Trivial pseudonymization
+	df_main['dni_hashed'] = df_main['dni'].apply(simple_sha256)
+
+	# Pseudonymization with salt/SK
+	secret_key = "uc3m-privacy-course-super-secret-key"
+	df_main['dni_hmac'] = df_main['dni'].apply(lambda x: hmac_sha256(x, secret_key))
+
+	print()
+	print("#"*60)
+	print("Block 3: Hashing and Pseudonymization Risks")
+	print("#"*60)
+	print("DNI Comparative")
+	print("-"*60)
+	print("Original DNI vs Hashed SHA-256 vs HMAC SHA-256 + SK:")
+	print(df_main[['dni', 'dni_hashed', 'dni_hmac']].head())
+	
+	print("-"*60)
+	print("Trivial Brute-Force Attack Trial")
+	print("-"*60)
+
+	target_hash = hashlib.sha256("97976094G".encode()).hexdigest() 
+
+	def brute_force_dni(target_hash):
+	    letters = "TRWAGMYFPDXBNJZSQVHLCKE"
+	    print(f"Starting brute-force for hash: {target_hash}...")
+	    
+	    for i in range(00000000, 100000000):
+		dni_num = f"{i}"
+		# Calculate DNI letter
+		letter = letters[int(dni_num) % 23]
+		full_dni = dni_num + letter
+		
+		if hashlib.sha256(full_dni.encode()).hexdigest() == target_hash:
+		    return full_dni
+	    return None
+	start_time = time.time()
+	found_dni = brute_force_dni(target_hash)
+	end_time = time.time()
+	print(f"Success! Re-identified DNI: {found_dni} in {(end_time - start_time):.2f} seconds")
+```
+
+#figure(
+	image("images/block3-hash-pseudoanymize-results.png", width:80%),
+	caption: "Hashing and Pseudonymization Risks Results",
+)<block3-hash-pseudoanymize-results>
+
+
+There are only $10^8$ possible numeric combinations for a DNI, low entropy. A modern computer can hash all of them in seconds. Regarding the AEPD stance, the AEPD notes that hashing is a pseudonymization technique, not an anonymization technique as demonstrated in the brute-force demo. If the underlying data is $k=1$ (unique), the hash remains $k=1$. Even with the use of salts, to be considered truly anonymous, the hashing must be combined with $k$-anonymity, grouping several people under the same hash, or other techniques to add noise.
+
+= Block 4: AI and Privacy - The LLM and High-Risk Systems Case
