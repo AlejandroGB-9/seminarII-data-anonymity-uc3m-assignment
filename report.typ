@@ -1,7 +1,7 @@
 #import "report-template.typ": report
 
 #show: report.with(
-  title: "Privacy Course Completion",
+  title: "Privacy, Anonymity and AI Risks Course",
   subject: "Seminar II",
   authors: (
     "Alejandro García - 100451059",
@@ -30,18 +30,19 @@
 #set page(numbering: "1") 
 #counter(page).update(1)
 
-= Introducción
-Introducción
+= Introduction
+
+Been presented with a variety of talks and seminars covering different security topics. Among these, the seminar focused on privacy and anonymity was selected as the core of this work. Its choice is driven by the sheer relevance of the *privacy paradox*, the tension between the massive utility of data in modern systems and the inherent fragility of the individuals behind that data.
+
+This project serves as a comprehensive technical audit, transitioning from the mindset of an attacker to that of a privacy engineer. By utilizing synthetic datasets modeled after real Spanish demographic distributions, it has been systematically explored how easily "anonymized" data can be reversed and how mathematical safeguards can be implemented to prevent such leaks.
 
 = Block 1: Identification, singling out and linkability
-
-The objective of this block is to evaluate the robustness of the datasets by attempting to re-identify individuals or infer sensitive information, proving that the mere removal of direct identifiers does not guarantee anonymity.
 
 == Singling Out
 
 Singling out is the ability to isolate some or all records which identify an individual in a dataset. This is often measured by the $k$-anonymity metric. A dataset is $k$-anonymous if every individual's record is indistinguishable from at least $k-1$ other records regarding certain Quasi-Identifiers (QID).
 
-By indetifying the QIDs (Edad, Sexo, Código Postal) in ```bash 02_dataset_hospital.csv``` and count the frequency of each combination. Any combination with a count of 1 represents a singled-out individual.
+By indetifying the QIDs (`edad`, `sexo`, `codigo_postal`) in ```bash 02_dataset_hospital.csv``` and count the frequency of each combination. Any combination with a count of 1 represents a singled-out individual.
 
 ```python
 	import pandas as pd
@@ -75,9 +76,9 @@ By indetifying the QIDs (Edad, Sexo, Código Postal) in ```bash 02_dataset_hospi
 
 == Linkability
 
-Linkability occurs when an attacker can link two or more records, concerning the same or different entities, in the same or different datasets. This mimics the famous Narayanan-Shmatikov attack, where by combining publicly available data (Social Media) with a private database using shared Quasi-Identifiers (Edad, Ciudad) and partial identifiers (Iniciales), it is possible to uncover the real identities behind usernames.
+Linkability occurs when an attacker can link two or more records, concerning the same or different entities, in the same or different datasets. This mimics the Narayanan-Shmatikov attack, where by combining publicly available data (social media) with a private database using shared Quasi-Identifiers (`edad`, `ciudad`) and partial identifiers, it is possible to uncover the real identities behind usernames.
 
-The logic here is to perform an `inner join` between the social network dataset (```bash 03_dataset_red_social.csv```) and the main database (```bash 01_dataset_principal.csv```) using shared attributes. The following code snippets performs a normalization and alignment of the columns 'Edad' and 'Ciudad'
+The logic here is to perform an *inner join* between the social network dataset (```bash 03_dataset_red_social.csv```) and the main database (```bash 01_dataset_principal.csv```) using shared attributes. The following code snippet performs a normalization and alignment of the columns `edad` and `ciudad`.
 
 ```python
 	import pandas as pd
@@ -118,10 +119,7 @@ The logic here is to perform an `inner join` between the social network dataset 
 
 == Inference
 
-Inference happens when sensitive information about an individual can be deduced with high probability, even if the individual is not uniquely identified. This usually occurs when a $k$-anonymous group lacks $l$-diversity (i.e., all members of the group share the same sensitive attribute). In this case, it is analyzed a specific demographic group, women of age around 56–60, to determine the probability of a specific sensitive diagnosis "cáncer de mama", demonstrating that membership in a group can reveal private health status.
-
-//Review this explanation 
-By filetring the hospital data by QIDs and analyze the variety of the `Diagnostico` column. If a group has $k > 1$ but only 1 unique diagnosis, privacy is lost for the entire group.
+Inference happens when sensitive information about an individual can be deduced with high probability, even if the individual is not uniquely identified. This usually occurs when a $k$-anonymous group lacks $l$-diversity, or all members of the group share the same sensitive attribute. In this case, it is analyzed a specific demographic group, women of age around 56–60, to determine the probability of a specific sensitive diagnosis "cáncer de mama", demonstrating that membership in a group can reveal private health status.
 
 ```python
 	import pandas as pd
@@ -165,9 +163,9 @@ By filetring the hospital data by QIDs and analyze the variety of the `Diagnosti
 
 == Generalization & Suppression ($k$-Anonymity)
 
-To achieve $k$-anonymity, we must reduce the "granularity" of Quasi-Identifiers so that each individual "hides" within a crowd of at least $k$ people. For that the generalization intents to replace specific values with broader ranges (e.g., age 37 becomes "30-40"), and the suppression requires to delete records that remain unique after generalization to ensure the $k$ threshold is met.
+To achieve $k$-anonymity, the "granularity" of QIDs has to be reduced so that each individual mask within a crowd of at least $k$ people. For that the generalization intents to replace specific values with broader ranges, age 37 becomes "`30-40`", and the suppression requires to delete records that remain unique after generalization to ensure the $k$ threshold is met.
 
-In this case, with the transformation of the `edad` and `codigo_postal` columns in `02_dataset_hospital.csv` and measure how many records we lose (suppression) to reach various $k$ levels. To measure the cost of $k$-anonymity, we calculate the percentage of records that must be suppressed (deleted) to satisfy the $k$ requirement. As $k$ increases, more records usually fail to meet the group size, leading to higher utility loss. 
+In this case, with the transformation of the `edad` and `codigo_postal` columns in ```bash 02_dataset_hospital.csv``` and measure how many records are lost (suppression) to reach various $k$ levels. To measure the cost of $k$-anonymity, it is calculated the percentage of records that must be suppressed (deleted) to satisfy the $k$ requirement. As $k$ increases, more records usually fail to meet the group size, leading to higher utility loss. 
 
 ```python
 	import pandas as pd
@@ -232,9 +230,9 @@ In this case, with the transformation of the `edad` and `codigo_postal` columns 
 
 == $l$-Diversity Analysis
 
-In theory $k$-anonymity prevents identification but not inference. If a $k$-anonymous group ($k=10$) all have the same diagnosis, their privacy is still compromised. $l$-diversity ensures that each group contains at least $l$ "well-represented" sensitive values. For that it is analyzed the groups formed previously to see how many unique diagnoses they contain.
+In theory $k$-anonymity prevents identification but not inference. If a $k$-anonymous group ($k=10$) all have the same diagnosis, their privacy is still compromised. $l$-diversity ensures that each group contains at least $l$ well-represented sensitive values. For that it is analyzed the groups formed previously to see how many unique diagnoses they contain.
 
-It is used $k=5$ as it is the standard threshold where $k$-anonymity is often considered "sufficiently protected" against identification, making it the perfect point to prove that inference is still possible even when identification is prevented. If a group of 5 people all have the same diagnosis, an attacker knows their status with 100% certainty, even if they don't know which specific person in that group is which.
+It is used $k=5$ as it is the standard threshold where $k$-anonymity is often considered sufficiently protected against identification, making it the exact point to prove that inference is still possible even when identification is prevented. If a group of 5 people all have the same diagnosis, an attacker knows their status with 100% certainty, even if they don't know which specific person in that group is which.
 
 ```python 
 	# Use k=5 anonymized dataframe
@@ -321,17 +319,17 @@ By calculating the average salary by province from the dataset and then injectin
 	caption: "Basic Differential Privacy Visualization",
 )<block2-dp-epsilon-real-vs-rmse-visual>
 
-It is asked what the total $ε$ is if 100 queries are done with $ε = 0.1$ each. It is to know that as $k$ increases, the number of records we must delete (suppress) increases, directly reducing the statistical representative power of the data, while DP costs precision (noise). Even with high $k$, if the data isn't $l$-diverse, sensitive information can still be leaked through group homogeneity. 
+It is asked what the total $ε$ is if 100 queries are done with $ε = 0.1$ each. It is to know that as $k$ increases, the number of records that have to be deleted (suppressed) increases, directly reducing the statistical representative power of the data, while DP costs precision (noise). Even with high $k$, if the data isn't $l$-diverse, sensitive information can still be leaked through group homogeneity. 
 
-If run 100 queries on the same dataset with $ε= 0.1$, the total leakage is $ε= 10$ and results in low privacy, minimal noise, accurate results with more individual contribution exposure. The number of queries have to be tracked overtime to prevent this issue.
+If run 100 queries on the same dataset with $ε= 0.1$, the total leakage is $ε= 10$ which results in low privacy, minimal noise, accurate results with more individual contribution exposure. The number of queries have to be tracked overtime to prevent this issue.
 
 = Block 3: Risk, Utility and Mobility
 
 == Uniqueness in Mobility Patterns
 
-Based on the research by de Montjoye et al. (2013), human mobility is highly trace-unique. Even with low-resolution data, location of the cell tower and date, only a few spatio-temporal points are needed to uniquely identify an individual within a massive dataset. This proves that `anonymized` location traces are often just `pseudonymized` and easily reversible.
+Based on the research by de Montjoye et al. (2013), human mobility is highly trace-unique. Even with low-resolution data, location of the cell tower and date, only a few spatio-temporal points are needed to uniquely identify an individual within a massive dataset. This proves that anonymized location traces are often just pseudonymized and easily reversible.
 
-For each user, we extract the first $N$ movement events. Then define a point as a combination of `antena_id` (spatial) and `fecha` (temporal). And finally count how many users have a unique sequence of $N$ points. Human behavior is not random, most people have highly specific routines. The combination of even a few low-resolution data points creates a digital fingerprint.
+For each user, it is extracted the first $N$ movement events, then defined a point as a combination of `antena_id` (spatial) and `fecha` (temporal). Finally, count how many users have a unique sequence of $N$ points. Human behavior is not random, most people have highly specific routines. The combination of even a few low-resolution data points creates a digital fingerprint.
 
 ```python
 	import pandas as pd
@@ -408,11 +406,13 @@ For each user, we extract the first $N$ movement events. Then define a point as 
 	caption: "Basic Differential Privacy Visualization",
 )<block3-uniquiness-mobility-montjoye-resolutions>
 
-The `95% conclusion` is reached by observing the intersection of the uniqueness curve and the 95% horizontal line. If $N=3$ yields $>95\%$ uniqueness, we conclude that knowing just three locations of a user at specific times is sufficient to identify them. If for mitigation, by degrading resolution, instead of using the exact antena_id, we use rounded GPS coordinates, which groups users into larger geographic cells, and use larger buckets like "AM" and "PM" instead of exact dates or times. And even though degrading the resolution lowers the identification rate for $N=1$ or $2$, the uniqueness still climbs rapidly as $N$ increases proving that *generalization* is often an insufficient defense for high-frequency location data.
+The 95% conclusion is reached by observing the intersection of the uniqueness curve and the 95% horizontal line. If $N=3$ yields $>95\%$ uniqueness, it is concluded that knowing just three locations of a user at specific times is sufficient to identify them. 
+
+If for mitigation, by degrading resolution, instead of using the exact `antena_id`, using rounded GPS coordinates, which groups users into larger geographic cells, and use larger buckets like "`AM`" and "`PM`" instead of exact dates or times. And even though degrading the resolution lowers the identification rate for $N=1$ or $2$, the uniqueness still climbs rapidly as $N$ increases proving that generalization is often an insufficient defense for high-frequency location data.
 
 == Hashing and Pseudonymization Risks
 
-A common mistake is assuming that hashing an identifier, such as the DNI, anonymizes it. Because the input space of IDs is small and predictable, an attacker can pre-compute all possible hashes, a rainbow table, and reverse the process immediately.
+Assuming that hashing an identifier, like the DNI, anonymizes it is a mistake. Because the input space of IDs is small and predictable, an attacker can pre-compute all possible hashes, a rainbow table, and reverse the process immediately.
 
 ```python
 	import hashlib
@@ -473,7 +473,38 @@ A common mistake is assuming that hashing an identifier, such as the DNI, anonym
 	caption: "Hashing and Pseudonymization Risks Results",
 )<block3-hash-pseudoanymize-results>
 
-
-There are only $10^8$ possible numeric combinations for a DNI, low entropy. A modern computer can hash all of them in seconds. Regarding the AEPD stance, the AEPD notes that hashing is a pseudonymization technique, not an anonymization technique as demonstrated in the brute-force demo. If the underlying data is $k=1$ (unique), the hash remains $k=1$. Even with the use of salts, to be considered truly anonymous, the hashing must be combined with $k$-anonymity, grouping several people under the same hash, or other techniques to add noise.
+There are only $10^8$ possible numeric combinations for a DNI, which translates into low entropy. A modern computer can hash all of them in seconds. The AEPD notes that hashing is a pseudonymization technique, not an anonymization technique as demonstrated in the brute-force demonstration. If the underlying data is $k=1$ (unique), the hash remains $k=1$. Even with the use of salts, to be considered truly anonymous, the hashing must be combined with $k$-anonymity, grouping several people under the same hash, or other techniques to add noise.
 
 = Block 4: AI and Privacy - The LLM and High-Risk Systems Case
+
+== High-Risk AI & Art. 10 of the AI Act: Credit Scoring
+
+Supposing a financial institution trains a credit scoring model using `01_dataset_principal.csv`. Under the EU AI Act, systems used to evaluate credit worthiness are classified as *high-risk AI systems*.
+
+- *Data Governance (Art. 10.2)*: The training, validation, and testing datasets must be subject to strict governance. This includes assessing the suitability of the data. Using `salario_anual_euros` is relevant, but using `religion` or `orientacion_sexual` is likely a violation of the purpose limitation.
+
+- *Bias Detection and Correction (Art. 10.2.f & 10.5)*: The Act requires an examination of possible biases that are likely to affect the health and safety of persons or lead to discrimination. If the model inadvertently uses `nacionalidad` or `codigo_postal` as a proxy for socioeconomic status, it could lead to discriminatory lending, redlining.
+
+- *Special Categories of Data (Art. 10.5)*: Processing sensitive data (Art. 9 GDPR) is generally prohibited unless strictly necessary for bias correction. If `01_dataset_principal.csv` is used, the institution must prove that the objective, ensuring the model isn't biased against a specific group, could not be achieved using anonymized or synthetic data.
+
+== Training Risks: Memorization and Divergence Attacks
+
+If a medical LLM is trained on the "anonimized" diagnoses in `02_dataset_hospital.csv`, there is a risk that the model memorizes specific records instead of learning general medical patterns.
+
+LLMs are known to memorize rare data points known as outliers. In `02_dataset_hospital.csv`, a patient with a very rare diagnosis in a small area given `codigo_postal` is a high-memorization target. An attacker could query the model to reveal this sensitive information.
+
+Researchers discovered that by forcing an LLM to repeat a specific word indefinitely, the model sometimes diverges from its standard conversational alignment and begins emitting training data verbatim. If the training set included the hospital dataset without proper protection, the model might leak real medical records or DNI-hash pairings.
+
+== Applicable Defenses and Mitigation Strategies
+
+To develop "Privacy-Preserving AI," several techniques should be applied to the datasets used in these practices:
+
+1. *DP-SGD (Differentially Private Stochastic Gradient Descent)*: An splendid standard for training. The gradients are add up with  noise to during the learning process, ensuring that the final model does not depend heavily on any single individual record from the dataset.
+
+2. *Deduplication*: Removing duplicate or highly similar records prevents the model from over-learning, and thus memorizing, specific entries.
+
+3. *Federated Learning*: Instead of moving the hospital data `02_dataset_hospital.csv` to a central server, the model is trained locally at the hospital, and only the mathematical updates are shared.
+
+4. *Synthetic Data*: Using purely synthetic data for training eliminates the risk of leaking real identities, provided the synthetic generator itself doesn't memorize the seeds.
+
+5. *Machine Unlearning*: Developing methods to force the model to forget specific records if a user exercises their *Right to be Forgotten* (Art. 17 GDPR).
